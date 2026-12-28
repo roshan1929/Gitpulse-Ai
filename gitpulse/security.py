@@ -16,9 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
-import sys
 import threading
 import time
 import xml.etree.ElementTree as ElementTree
@@ -26,7 +24,9 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from gitpulse.explanations import explain
-from gitpulse.install_scanners import OSV_SCANNER, RULES, VULNERABILITIES, rules_version
+from gitpulse.install_scanners import (
+    OSV_SCANNER, RULES, VULNERABILITIES, find_semgrep, rules_version,
+)
 from gitpulse.project_files import JavaFile, ProjectFiles
 from gitpulse.reader import INTERRUPTED, Stopped, _kill
 
@@ -68,7 +68,7 @@ class Check:
 def check_code(files: list[JavaFile], folder: Path, stop: threading.Event) -> Check:
     if not files:
         return Check("skipped", note="There are no Java files to check.")
-    program = _semgrep()
+    program = find_semgrep()
     try:
         if program is None or not RULES.is_dir():
             raise ScannerFailed(NOT_INSTALLED)
@@ -80,7 +80,10 @@ def check_code(files: list[JavaFile], folder: Path, stop: threading.Event) -> Ch
             [program, "scan", "--json", "--quiet", "--metrics=off", "--disable-version-check",
              "--no-git-ignore", "--disable-nosem", "--x-ignore-semgrepignore-files",
              "--config", str(RULES), str(code)],
-            folder, stop, CODE_SECONDS, good_codes={0})
+            folder, stop, CODE_SECONDS, good_codes={0},
+            # Semgrep starts a second program that pip put in the same folder.
+            environment={"PATH": os.pathsep.join(
+                [str(Path(program).parent), os.environ.get("PATH", "")])})
         report = _read_json(output)
     except ScannerFailed as error:
         return Check("failed", note=f"The code check did not finish: {error}")
@@ -91,11 +94,6 @@ def check_code(files: list[JavaFile], folder: Path, stop: threading.Event) -> Ch
         check.status = "partial"
         check.note = f"{len(unread)} Java file(s) could only be checked in part."
     return check
-
-
-def _semgrep() -> str | None:
-    """Prefer the copy installed next to this Python over any other on the computer."""
-    return shutil.which("semgrep", path=str(Path(sys.executable).parent)) or shutil.which("semgrep")
 
 
 def read_semgrep(report: dict, files: list[JavaFile]) -> list[Finding]:

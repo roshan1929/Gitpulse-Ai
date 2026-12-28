@@ -15,7 +15,7 @@ import io
 import os
 import platform
 import shutil
-import sys
+import sysconfig
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -39,6 +39,17 @@ ENDING = ".exe" if os.name == "nt" else ""
 OSV_SCANNER = TOOLS / f"osv-scanner-{OSV_VERSION}" / f"osv-scanner{ENDING}"
 RULES = TOOLS / f"semgrep-rules-{RULES_COMMIT[:12]}"
 VULNERABILITIES = TOOLS / "vulnerabilities"  # OSV-Scanner refreshes this list during a scan
+
+
+def find_semgrep() -> str | None:
+    """Prefer the copy that pip installed for this Python over any other on the computer.
+
+    pip puts programs in a different place on Windows, in a virtual environment and in an
+    installation for one user only, so we ask Python for those folders.
+    """
+    folders = (sysconfig.get_path("scripts"),
+               sysconfig.get_path("scripts", sysconfig.get_preferred_scheme("user")))
+    return shutil.which("semgrep", path=os.pathsep.join(folders)) or shutil.which("semgrep")
 
 
 def rules_version() -> str:
@@ -99,7 +110,7 @@ def main() -> None:
         else:
             print(f"{name}: downloading...")
             install()
-    if shutil.which("semgrep", path=str(Path(sys.executable).parent)) is None:
+    if find_semgrep() is None:
         print("Semgrep is missing. Run: pip install -r requirements.txt")
         raise SystemExit(1)
     print("The security scanners are ready.")

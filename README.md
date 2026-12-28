@@ -7,6 +7,17 @@ spread, and gives the project a Health Index from 0 to 100. The dashboard comes 
 
 ## Start the server
 
+You need Git and Python 3.12 or newer. First make a virtual environment, a private folder for this
+project's libraries, and switch it on:
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate         # Windows
+source .venv/bin/activate      # Linux or macOS
+```
+
+Switch it on again in every new terminal. If Windows PowerShell refuses, use Command Prompt. Then:
+
 ```bash
 pip install -r requirements.txt
 python -m gitpulse.install_scanners     # once
