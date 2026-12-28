@@ -3,6 +3,7 @@
 A small local repository stands in for GitHub, so the tests need no internet.
 """
 
+import sqlite3
 import subprocess
 import threading
 
@@ -15,6 +16,7 @@ from gitpulse.database import Database
 from gitpulse.features import measure_history
 from gitpulse.reader import ReadError
 from gitpulse.risk import RiskModel
+from gitpulse.security import Check, Finding
 from tests.test_features import lines, repo  # noqa: F401
 
 LINK = "https://github.com/example/shop"
@@ -43,7 +45,16 @@ class App:
 
 
 @pytest.fixture
-def app(repo, tmp_path_factory):
+def checks(monkeypatch):
+    """Stand-ins for the two scanners, so these tests are quick. test_security.py runs the real ones."""
+    checks = {"code": Check("done", "1"), "libraries": Check("done", "1")}
+    monkeypatch.setattr(scanner_module, "check_code", lambda *_: checks["code"])
+    monkeypatch.setattr(scanner_module, "check_libraries", lambda *_: checks["libraries"])
+    return checks
+
+
+@pytest.fixture
+def app(repo, checks, tmp_path_factory):
     app = App(tmp_path_factory.mktemp("data"), repo.path)
     with app.http:
         yield app
@@ -103,7 +114,7 @@ def test_progress_and_second_scan(app, shop):
     assert second.status_code == 409 and "still running" in second.json()["detail"]
     waiting = app.http.get(f"/api/scans/{first.json()['id']}").json()
     assert waiting["status"] in ("waiting", "running")
-    assert [s["status"] for s in waiting["steps"]][1:] == ["waiting"] * 3
+    assert [s["status"] for s in waiting["steps"]][1:] == ["waiting"] * 6
     app.gate.set()
     app.api.state.scanner.wait(60)
     assert app.scan()["status"] == "done"  # a finished scan no longer blocks
@@ -140,7 +151,7 @@ def test_unexpected_error_hides_details_and_frees_the_app(app, shop, repo):
 def test_empty_repository(app):
     scan = app.scan()
     assert scan["status"] == "failed" and "empty" in scan["error"]
-    assert [s["status"] for s in scan["steps"]] == ["done", "failed", "waiting", "waiting"]
+    assert [s["status"] for s in scan["steps"]] == ["done", "failed"] + ["waiting"] * 5
 
 
 def test_repository_without_java_gets_a_warning(app, repo):
@@ -165,3 +176,105 @@ def test_scan_cut_off_by_a_crash_is_closed_at_the_next_start(repo, tmp_path_fact
     with App(folder, repo.path).http as http:
         scan = http.get(f"/api/scans/{scan_id}").json()
     assert scan["status"] == "failed" and "interrupted" in scan["error"]
+
+
+def finding(path, severity, line=1, **more):
+    return Finding("semgrep", "rule", severity, path, "problem", "fix", line, **more)
+
+
+@pytest.fixture
+def linked(repo, checks):
+    """Page uses Cart, and Cart uses Price. Price has a problem."""
+    for day, (name, text) in enumerate([("Price", ""), ("Cart", "Price p;"), ("Page", "Cart c;")]):
+        repo.commit("Asha", day, {f"src/shop/{name}.java": f"package shop;\nclass {name} {{ {text} }}\n"})
+    checks["code"].findings = [finding("src/shop/Price.java", "high")]
+    checks["libraries"].findings = [
+        Finding("osv-scanner", "GHSA-1", "high", "pom.xml", "problem", "fix", library="x:y 1.0")]
+
+
+def test_health_report(app, linked):
+    scan = app.scan()
+    report = app.http.get(f"/api/scans/{scan['id']}/report").json()
+    assert scan["health_index"] == report["health_index"]
+    assert report["status"] == "unwell"
+    assert report["states"] == {"infected": 1, "exposed": 2, "unwell": 0, "fine": 0}
+    assert (report["findings"]["high"], report["libraries"]["high"], report["library_points"]) == (1, 1, 5)
+    assert report["average"] + sum(p["points"] for p in report["lost_points"]) == pytest.approx(100, abs=0.3)
+    # The high finding in Price limits the index to 59.
+    assert report["health_index"] == pytest.approx(
+        min(59, 0.7 * report["average"] + 0.3 * report["worst"] - 5), abs=0.1)
+
+
+def test_map_and_file(app, linked):
+    url = f"/api/scans/{app.scan()['id']}"
+    body = app.http.get(f"{url}/map").json()
+    names = {f["id"]: f["path"][9:-5] for f in body["files"]}
+    assert list(names.values()) == ["Price", "Cart", "Page"]  # most important first
+    assert {(names[k["from_file_id"]], names[k["to_file_id"]]) for k in body["links"]} == {
+        ("Cart", "Price"), ("Page", "Cart")}
+    assert [(p["name"], p["files"], p["infected"]) for p in body["packages"]] == [("shop", 3, 1)]
+    assert app.http.get(f"{url}/map", params={"package": "none"}).json()["files"] == []
+
+    price = app.http.get(f"{url}/files/{body['files'][0]['id']}").json()
+    assert (price["health"], price["reach"], price["exposure"]) == (40, 2, 0.6)
+    assert [f["path"] for f in price["used_by_files"]] == ["src/shop/Cart.java"] and price["uses"] == []
+    assert len(price["findings"]) == len(price["commits"]) == 1
+    assert price["signals"][1]["value"] == pytest.approx(
+        price["commits"][0]["risk"], abs=1e-3)
+    assert app.http.get(f"{url}/files/999999").status_code == 404
+
+
+def test_treatment_order(app, linked, checks):
+    checks["code"].findings.append(finding("src/shop/Page.java", "low"))
+    plan = app.http.get(f"/api/scans/{app.scan()['id']}/treatment").json()
+    assert [(f["rank"], f["path"]) for f in plan["files"]] == [
+        (1, "src/shop/Price.java"), (2, "src/shop/Page.java")]
+    assert "1 high security finding; 2 other files" in plan["files"][0]["reason"]
+    assert [x["library"] for x in plan["libraries"]] == ["x:y 1.0"]
+
+
+def test_rescan_shows_what_changed(app, linked, checks):
+    old = app.scan()
+    checks["code"].findings = []
+    new = app.scan()
+    change = app.http.get(f"/api/scans/{new['id']}/compare/{old['id']}").json()
+    assert change["change"] == pytest.approx(new["health_index"] - old["health_index"], abs=0.05) and change["change"] > 0
+    assert [f["path"] for f in change["fixed_findings"]] == ["src/shop/Price.java"]
+    assert change["new_findings"] == change["cautions"] == []
+    assert [f["path"] for f in change["changed_files"]] == ["src/shop/Price.java"]
+
+    checks["code"].status = "failed"
+    broken = app.scan()
+    change = app.http.get(f"/api/scans/{broken['id']}/compare/{new['id']}").json()
+    assert change["change"] is None and change["cautions"]
+
+
+def test_missing_scanner_keeps_the_report_but_not_the_verdict(app, linked, checks):
+    checks["code"] = Check("failed", note="The code check did not finish: broken")
+    scan = app.scan()
+    report = app.http.get(f"/api/scans/{scan['id']}/report").json()
+    assert (scan["status"], report["status"]) == ("done", "incomplete")
+    assert "broken" in report["warnings"][0] and "may be lower" in report["warnings"][1]
+
+
+def test_report_without_java_or_without_a_finished_scan(app, repo):
+    repo.commit("Asha", 0, {"main.py": lines(3)})
+    scan = app.scan()
+    report = app.http.get(f"/api/scans/{scan['id']}/report").json()
+    assert (report["health_index"], report["status"], report["files"]) == (None, "not calculated", 0)
+    app.source = ReadError("no")
+    failed = app.scan()
+    for page in ("report", "map", "treatment", "files/1", f"compare/{scan['id']}"):
+        assert app.http.get(f"/api/scans/{failed['id']}/{page}").status_code == 409
+        assert app.http.get(f"/api/scans/999/{page}").status_code == 404
+
+
+def test_a_database_from_the_first_version_still_opens(tmp_path):
+    path = tmp_path / "old.db"
+    Database(path)
+    with sqlite3.connect(path) as db:
+        for column in ("health_index", "formula_version", "health"):
+            db.execute(f"ALTER TABLE scans DROP COLUMN {column}")
+    database = Database(path)
+    scan_id = database.create_scan(LINK, "example", "shop", "readable")
+    assert database.get_scan(scan_id)["health"] is None

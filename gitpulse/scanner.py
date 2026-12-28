@@ -10,12 +10,16 @@ from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 
+from gitpulse.checkup import make_checkup
 from gitpulse.database import Database
-from gitpulse.features import measure_history, resolve_commit
+from gitpulse.features import measure_history, resolve_commit, run_git
+from gitpulse.health import load_settings
+from gitpulse.project_files import TooManyFiles, read_project
 from gitpulse.reader import (
     INTERRUPTED, GitHubLink, ReadError, Stopped, copy_repository, count_commits,
 )
 from gitpulse.risk import CODEBERT_MODEL, READABLE_MODEL, RiskModel
+from gitpulse.security import check_code, check_libraries
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +29,9 @@ STEPS = {
     "copying": "Copying the repository",
     "measuring": "Reading the commit history",
     "scoring": "Scoring the latest commits",
+    "code_check": "Checking the code for security problems",
+    "library_check": "Checking the libraries for known vulnerabilities",
+    "health": "Working out the health of each file",
     "saving": "Saving the results",
 }
 
@@ -87,6 +94,11 @@ class Scanner:
         self.database.start_step(scan_id, step)
 
     def _scan(self, scan_id: int, url: str, model_name: str, folder: Path) -> None:
+        try:
+            settings = load_settings()
+        except (ValueError, KeyError) as error:
+            raise ReadError(f"The health settings file has a mistake: {error}") from None
+
         self._step(scan_id, "copying")
         self.copy(url, folder, self._stop)
 
@@ -100,10 +112,24 @@ class Scanner:
         model, model_version = load_model(model_name)
         results = model.score_history(repo, history, last=LATEST_COMMITS)
 
+        self._step(scan_id, "code_check")
+        try:
+            project = read_project(repo, version)
+        except TooManyFiles:
+            raise ReadError("This repository has too much Java code to scan.") from None
+        code = check_code(project.java, folder.parent, self._stop)
+
+        self._step(scan_id, "library_check")
+        libraries = check_libraries(project, folder.parent, self._stop)
+
+        self._step(scan_id, "health")
+        now = int(run_git(repo, "log", "-1", "--format=%ct", version))
+        checkup = make_checkup(project, history, results, now, code, libraries, settings)
+
         self._step(scan_id, "saving")
         self.database.finish_scan(
-            scan_id, results, model_version=model_version, version_scanned=version,
-            commits_in_history=count, warnings=_warnings(results))
+            scan_id, results, checkup, model_version=model_version, version_scanned=version,
+            commits_in_history=count, warnings=_warnings(results) + checkup.warnings)
 
 
 def _warnings(results: list[dict]) -> list[str]:

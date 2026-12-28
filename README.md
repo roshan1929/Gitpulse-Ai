@@ -2,16 +2,18 @@
 Gitpulse-Ai powered by claude
 
 Give it the link of a public GitHub repository. It scores the latest commits by how likely they are
-to introduce a bug, and says why. Security findings, the Health Index and the dashboard come next.
+to introduce a bug, finds security problems in the code and its libraries, shows how far they could
+spread, and gives the project a Health Index from 0 to 100. The dashboard comes next.
 
 ## Start the server
 
 ```bash
 pip install -r requirements.txt
+python -m gitpulse.install_scanners     # once
 python -m gitpulse
 ```
 
-Then open <http://127.0.0.1:8000/docs>. `docs/backend.md` explains how it works.
+Then open <http://127.0.0.1:8000/docs>. `docs/backend.md` and `docs/health.md` explain how it works.
 
 ## Use only the risk model
 
@@ -48,6 +50,11 @@ The repository needs its full history. A shallow clone gives wrong author and fi
 | `gitpulse/code_text.py`, `gitpulse/codebert.py` | Read the changed code and turn it into numbers with CodeBERT |
 | `gitpulse/reader.py` | Checks a GitHub link and copies the repository safely |
 | `gitpulse/scanner.py` | Runs a scan step by step in the background |
+| `gitpulse/project_files.py` | Reads the Java files and finds which use each other |
+| `gitpulse/security.py`, `gitpulse/explanations.py` | Run the two scanners and explain findings in plain words |
+| `gitpulse/install_scanners.py` | Downloads the scanners |
+| `gitpulse/health.py`, `gitpulse/health_settings.toml` | The health formulas and all their numbers |
+| `gitpulse/checkup.py`, `gitpulse/reports.py` | Combine the results and shape them for each screen |
 | `gitpulse/database.py` | Saves and reads results in SQLite |
 | `gitpulse/api.py` | The web addresses the dashboard calls |
 | `training/` | Rebuilds the data, trains the models, runs the CodeBERT comparison |
@@ -55,6 +62,8 @@ The repository needs its full history. A shallow clone gives wrong author and fi
 | `models/risk_model_codebert.joblib` | Random Forest on readable numbers plus CodeBERT |
 | `results/metrics.json`, `results/codebert_metrics.json` | The numbers behind `docs/risk-model.md` |
 | `docs/backend.md` | Plain-language explanation of the backend |
+| `docs/health.md` | Plain-language explanation of the health check, with results |
+| `evaluation/check_weights.py` | Tests whether the ranking depends on the exact weights |
 | `docs/risk-model.md` | Plain-language explanation of the method and results |
 
 ## Train it again
@@ -75,6 +84,8 @@ python -m training.compare_codebert data/commits.csv.gz data/code_vectors.npz
 pip install -r requirements-dev.txt
 python -m pytest
 ```
+
+Tests that need the scanners are skipped until `python -m gitpulse.install_scanners` has run.
 
 ## Data credit
 

@@ -1,0 +1,38 @@
+# Every number the health formula uses. Change one and scan again.
+# Each scan saves a formula version made from these numbers, so results from
+# different settings are never confused. docs/health.md explains each part.
+
+[file_weights]          # how much each signal matters; together they must make 1
+security = 0.40         # S: security findings in the file
+recent_risk = 0.30      # R: average model score of its latest commits
+hotspot = 0.20          # H: changes often and is large
+bug_history = 0.10      # B: how many bug fixes it needed
+
+[signals]
+high_finding = 0.6      # what one security finding adds to S
+medium_finding = 0.3
+low_finding = 0.1
+recent_commits = 10     # R looks at this many scored commits of the file
+hotspot_days = 365      # H counts changes in this period
+bug_fixes_for_full_score = 5
+high_finding_cap = 40   # a file with a high finding never scores above this
+
+[repository]
+average_share = 0.7     # the rest (0.3) comes from the least healthy files
+worst_files = 0.1       # the least healthy tenth
+high_library_points = 5
+other_library_points = 2
+most_library_points = 15
+high_finding_cap = 59   # highest index while any file has a high finding; 100 means no limit
+healthy_from = 80
+attention_from = 60
+
+[spread]
+fade = 0.5              # harm halves with every step
+steps = 3
+exposed_from = 0.15
+
+[priority]              # what to fix first; together they must make 1
+base = 0.5
+reach = 0.3
+recent_risk = 0.2

@@ -27,6 +27,7 @@ You need Git installed. Press Ctrl+C to stop the server.
 | Copy | `gitpulse/reader.py` | Downloads the history, with size and time limits |
 | Measure | `gitpulse/features.py` | Calculates the 13 facts for every commit |
 | Score | `gitpulse/risk.py` | Scores the latest 200 commits and gives reasons |
+| Check health | see [health.md](health.md) | Security scan, file links and Health Index |
 | Save | `gitpulse/database.py` | Writes everything to SQLite |
 | Answer | `gitpulse/api.py` | Sends saved results to the dashboard |
 
@@ -40,9 +41,14 @@ You need Git installed. Press Ctrl+C to stop the server.
 | `GET /api/scans/{id}` | Status, each step, warnings, and how many commits are high, medium, low |
 | `GET /api/scans/{id}/commits` | Scored commits. Options: `level`, `sort` (`newest` or `risk`), `page`, `per_page` (up to 200) |
 | `GET /api/scans/{id}/commits/{sha}` | One commit with reasons, the 13 facts and changed files |
+| `GET /api/scans/{id}/report` | Health Index, where points were lost, totals and warnings |
+| `GET /api/scans/{id}/map` | The 60 most important files, their links and all packages. Option: `package` |
+| `GET /api/scans/{id}/files/{file_id}` | One file: signals, findings, neighbours and commits |
+| `GET /api/scans/{id}/treatment` | What to fix first, with reasons |
+| `GET /api/scans/{id}/compare/{old_id}` | What changed since an earlier scan of the same project |
 
 Errors look like `{"detail": "a sentence for the user"}`. `400` means bad input, `404` not found,
-and `409` that another scan is running.
+and `409` that another scan is running or that this scan has no health report.
 
 A repository that cannot be copied is not an API error. The scan was accepted, so its `status`
 becomes `failed` and `error` says why.
@@ -67,10 +73,12 @@ It is one file, `var/gitpulse.db`. Set `GITPULSE_DATABASE` to use another place.
 | `scans` | One check-up of a project |
 | `commits` | One scored commit in one scan |
 | `commit_files` | One file changed by one commit |
+| `files` | One Java file with its four signals, health, exposure and priority |
+| `file_links` | One "this file uses that file" link |
+| `findings` | One security problem in a file or a library |
 
-The blueprint also has `files`, `file_links` and `findings`. They come with the health and security
-stage, which is what fills them. For the same reason `commit_files` stores the file's path and not a
-`file_id`: a commit can change files that are not Java or that no longer exist.
+`commit_files` stores the file's path and not a `file_id`, because a commit can change files that are
+not Java or that no longer exist.
 
 ## Decisions an examiner may ask about
 
@@ -105,7 +113,7 @@ link all the way to saved scores and check that these equal the model's own scor
 bad links, an empty project, a slow or huge download, a second scan, and a crash. The download tests
 need Linux or macOS.
 
-Real scans on 28 December 2026, on a 4-core Linux machine with a fast connection:
+Real scans before the health check was added, on 28 December 2026, on a 4-core Linux machine with a fast connection:
 
 | Project | Commits in history | Model | Time | High / medium / low |
 |---|---|---|---|---|

@@ -13,6 +13,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from gitpulse.checkup import Checkup
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS repositories (
     id    INTEGER PRIMARY KEY,
@@ -32,6 +34,9 @@ CREATE TABLE IF NOT EXISTS scans (
     model_version   TEXT,              -- identifies the exact model file
     version_scanned TEXT,              -- id of the newest commit at the time
     commits_in_history INTEGER,
+    health_index    REAL,              -- 0 to 100; empty when it could not be calculated
+    formula_version TEXT,              -- identifies the exact health settings
+    health          TEXT,              -- JSON: status, score breakdown, checks, settings
     warnings        TEXT NOT NULL DEFAULT '[]',
     created_at      TEXT NOT NULL,
     started_at      TEXT,
@@ -66,9 +71,59 @@ CREATE TABLE IF NOT EXISTS commit_files (
     lines_deleted INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS files_by_commit ON commit_files(commit_id);
+
+CREATE TABLE IF NOT EXISTS files (
+    id          INTEGER PRIMARY KEY,
+    scan_id     INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+    path        TEXT NOT NULL,
+    package     TEXT NOT NULL,
+    lines       INTEGER NOT NULL,
+    security    REAL NOT NULL,         -- the four signals, 0 to 1
+    recent_risk REAL NOT NULL,
+    hotspot     REAL NOT NULL,
+    bug_history REAL NOT NULL,
+    health      REAL NOT NULL,
+    exposure    REAL NOT NULL,
+    used_by     INTEGER NOT NULL,      -- files that use it directly
+    reach       INTEGER NOT NULL,      -- files a problem here could affect
+    priority    REAL NOT NULL,
+    state       TEXT NOT NULL CHECK (state IN ('infected', 'exposed', 'unwell', 'fine')),
+    UNIQUE (scan_id, path)
+);
+
+-- "from" uses "to", so harm travels the other way.
+CREATE TABLE IF NOT EXISTS file_links (
+    scan_id      INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+    from_file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+    to_file_id   INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS links_by_scan ON file_links(scan_id);
+
+CREATE TABLE IF NOT EXISTS findings (
+    id          INTEGER PRIMARY KEY,
+    scan_id     INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+    file_id     INTEGER REFERENCES files(id) ON DELETE CASCADE,  -- empty for a library
+    tool        TEXT NOT NULL,
+    rule        TEXT NOT NULL,
+    severity    TEXT NOT NULL CHECK (severity IN ('low', 'medium', 'high')),
+    path        TEXT NOT NULL,         -- the Java file, or the list that names the library
+    line        INTEGER,
+    library     TEXT,
+    explanation TEXT NOT NULL,
+    fix         TEXT NOT NULL,
+    link        TEXT
+);
+CREATE INDEX IF NOT EXISTS findings_by_scan ON findings(scan_id);
 """
 
+# Columns added after the first version. SQLite does not add them to an existing table.
+ADDED_COLUMNS = {"health_index": "REAL", "formula_version": "TEXT", "health": "TEXT"}
+
 JSON_COLUMNS = {"features", "reasons", "cautions", "warnings"}
+FILE_COLUMNS = ("path", "package", "lines", "security", "recent_risk", "hotspot", "bug_history",
+                "health", "exposure", "used_by", "reach", "priority", "state")
+FINDING_COLUMNS = ("file_id", "tool", "rule", "severity", "path", "line", "library",
+                   "explanation", "fix", "link")
 SORT_ORDERS = {"newest": "position", "risk": "risk DESC, position"}
 
 
@@ -84,6 +139,11 @@ def _to_dict(row: sqlite3.Row) -> dict:
     return {k: json.loads(row[k]) if k in JSON_COLUMNS else row[k] for k in row.keys()}
 
 
+def _scan_to_dict(row: sqlite3.Row) -> dict:
+    # "health" is JSON here but a plain number in the files table.
+    return {**_to_dict(row), "health": json.loads(row["health"]) if row["health"] else None}
+
+
 class Database:
     def __init__(self, path: Path):
         self.path = Path(path)
@@ -91,6 +151,10 @@ class Database:
         with self._connect() as db:
             db.execute("PRAGMA journal_mode = WAL")  # lets people read during a write
             db.executescript(SCHEMA)
+            existing = {row["name"] for row in db.execute("PRAGMA table_info(scans)")}
+            for name, kind in ADDED_COLUMNS.items():
+                if name not in existing:
+                    db.execute(f"ALTER TABLE scans ADD COLUMN {name} {kind}")
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -136,7 +200,7 @@ class Database:
                 "UPDATE scans SET status = 'failed', error = ?, finished_at = ?"
                 " WHERE status IN ('waiting', 'running')", (error, _now()))
 
-    def finish_scan(self, scan_id: int, commits: list[dict], *, model_version: str,
+    def finish_scan(self, scan_id: int, commits: list[dict], checkup: Checkup, *, model_version: str,
                     version_scanned: str, commits_in_history: int, warnings: list[str]) -> None:
         """Save all results and mark the scan done, in one transaction."""
         with self._connect() as db:
@@ -151,12 +215,56 @@ class Database:
                     "INSERT INTO commit_files VALUES (?, ?, ?, ?)",
                     [(commit_id, f["path"], f["lines_added"], f["lines_deleted"])
                      for f in c["files"]])
+            self._save_checkup(db, scan_id, checkup)
             db.execute(
                 "UPDATE scans SET status = 'done', step = NULL, model_version = ?,"
-                " version_scanned = ?, commits_in_history = ?, warnings = ?, finished_at = ?"
-                " WHERE id = ?",
-                (model_version, version_scanned, commits_in_history, json.dumps(warnings),
-                 _now(), scan_id))
+                " version_scanned = ?, commits_in_history = ?, health_index = ?,"
+                " formula_version = ?, health = ?, warnings = ?, finished_at = ? WHERE id = ?",
+                (model_version, version_scanned, commits_in_history, checkup.index,
+                 checkup.formula_version,
+                 json.dumps({"status": checkup.status, **checkup.details}),
+                 json.dumps(warnings), _now(), scan_id))
+
+    @staticmethod
+    def _save_checkup(db: sqlite3.Connection, scan_id: int, checkup: Checkup) -> None:
+        ids = {}
+        for f in checkup.files:
+            s = f.scores
+            ids[s.path] = db.execute(
+                f"INSERT INTO files (scan_id, {', '.join(FILE_COLUMNS)})"
+                f" VALUES (?{', ?' * len(FILE_COLUMNS)})",
+                (scan_id, s.path, f.package, f.lines, round(s.security, 4),
+                 round(s.recent_risk, 4), round(s.hotspot, 4), round(s.bug_history, 4),
+                 round(s.health, 1), round(s.exposure, 4), s.used_by, s.reach,
+                 round(s.priority, 1), f.state)).lastrowid
+        db.executemany("INSERT INTO file_links VALUES (?, ?, ?)",
+                       [(scan_id, ids[a], ids[b]) for a, b in sorted(checkup.links)])
+        db.executemany(
+            f"INSERT INTO findings (scan_id, {', '.join(FINDING_COLUMNS)})"
+            f" VALUES (?{', ?' * len(FINDING_COLUMNS)})",
+            [(scan_id, None if f.library else ids[f.path], f.tool, f.rule, f.severity, f.path,
+              f.line, f.library, f.explanation, f.fix, f.link) for f in checkup.findings])
+
+    def list_files(self, scan_id: int) -> list[dict]:
+        return self._rows("SELECT * FROM files WHERE scan_id = ? ORDER BY path", scan_id)
+
+    def list_findings(self, scan_id: int) -> list[dict]:
+        return self._rows("SELECT * FROM findings WHERE scan_id = ? ORDER BY id", scan_id)
+
+    def list_links(self, scan_id: int) -> list[tuple[int, int]]:
+        return [(r["from_file_id"], r["to_file_id"]) for r in self._rows(
+            "SELECT from_file_id, to_file_id FROM file_links WHERE scan_id = ?", scan_id)]
+
+    def list_file_commits(self, scan_id: int, path: str) -> list[dict]:
+        """Scored commits that changed this path, newest first."""
+        return self._rows(
+            "SELECT sha, author, date, subject, risk, level FROM commits"
+            " JOIN commit_files ON commit_id = commits.id"
+            " WHERE scan_id = ? AND path = ? ORDER BY position", scan_id, path)
+
+    def _rows(self, query: str, *values) -> list[dict]:
+        with self._connect() as db:
+            return [dict(r) for r in db.execute(query, values).fetchall()]
 
     def get_scan(self, scan_id: int) -> dict | None:
         with self._connect() as db:
@@ -170,7 +278,7 @@ class Database:
             levels.update(db.execute(
                 "SELECT level, COUNT(*) FROM commits WHERE scan_id = ? GROUP BY level",
                 (scan_id,)).fetchall())
-        return {**_to_dict(row), "levels": levels}
+        return {**_scan_to_dict(row), "levels": levels}
 
     def list_commits(self, scan_id: int, *, level: str | None, sort: str,
                      page: int, per_page: int) -> tuple[int, list[dict]]:
