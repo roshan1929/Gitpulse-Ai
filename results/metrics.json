@@ -1,0 +1,315 @@
+{
+  "split": {
+    "train": {
+      "commits": 52133,
+      "buggy_share": 0.2909097884257572,
+      "years": [
+        2003,
+        2014
+      ]
+    },
+    "tune": {
+      "commits": 24430,
+      "buggy_share": 0.2969709373720835,
+      "years": [
+        2015,
+        2016
+      ]
+    },
+    "test": {
+      "commits": 30111,
+      "buggy_share": 0.19321842516024043,
+      "years": [
+        2017,
+        2019
+      ]
+    }
+  },
+  "chosen_model": "Gradient Boosting",
+  "models": {
+    "Logistic Regression": {
+      "settings": {
+        "alpha": 100.0
+      },
+      "tuning_pr_auc": 0.6027719445046678,
+      "test": {
+        "pr_auc": 0.47740323572653154,
+        "roc_auc": 0.7903557006018127,
+        "precision": 0.34898816342115313,
+        "recall": 0.7854932966655208,
+        "f1": 0.48326547877121556,
+        "mcc": 0.34610258932082505,
+        "flagged_share": 0.43489090365647104,
+        "top20_precision": 0.4782464297575556,
+        "top20_recall": 0.49501546923341355,
+        "brier": 0.14744350797285363
+      }
+    },
+    "Decision Tree": {
+      "settings": {
+        "max_depth": 8,
+        "min_samples_leaf": 200
+      },
+      "tuning_pr_auc": 0.6025133649071751,
+      "test": {
+        "pr_auc": 0.44553039656258253,
+        "roc_auc": 0.7851420856274006,
+        "precision": 0.37635433821617403,
+        "recall": 0.7463045720178756,
+        "f1": 0.500374531835206,
+        "mcc": 0.36556532015336,
+        "flagged_share": 0.3831490153100196,
+        "top20_precision": 0.4895383593490535,
+        "top20_recall": 0.5067033344792025,
+        "brier": 0.15744400670419684
+      }
+    },
+    "Random Forest": {
+      "settings": {
+        "max_features": "sqrt",
+        "min_samples_leaf": 20
+      },
+      "tuning_pr_auc": 0.6562100298851905,
+      "test": {
+        "pr_auc": 0.49239434034723456,
+        "roc_auc": 0.8009647375740567,
+        "precision": 0.35819627827966954,
+        "recall": 0.7973530422825713,
+        "f1": 0.49432574990676115,
+        "mcc": 0.3630081729137472,
+        "flagged_share": 0.43010859818670916,
+        "top20_precision": 0.49368980405181,
+        "top20_recall": 0.5110003437607425,
+        "brier": 0.14735978861746474
+      }
+    },
+    "Gradient Boosting": {
+      "settings": {
+        "learning_rate": 0.05,
+        "max_iter": 200,
+        "max_leaf_nodes": 7,
+        "min_samples_leaf": 50
+      },
+      "tuning_pr_auc": 0.6597754448217584,
+      "test": {
+        "pr_auc": 0.5039734169495405,
+        "roc_auc": 0.8083179210797051,
+        "precision": 0.3632754728730443,
+        "recall": 0.8021656926778962,
+        "f1": 0.5000803643182427,
+        "mcc": 0.3715545029024843,
+        "flagged_share": 0.4266547109029923,
+        "top20_precision": 0.4973430753902358,
+        "top20_recall": 0.5147817119284978,
+        "brier": 0.14299522177038715
+      }
+    },
+    "Commit size rule": {
+      "settings": {
+        "lines_changed_at_least": 82.0
+      },
+      "tuning_pr_auc": 0.57413968608653,
+      "test": {
+        "pr_auc": 0.43950648042574325,
+        "roc_auc": 0.7690863483882463,
+        "precision": 0.3241573033707865,
+        "recall": 0.7933997937435545,
+        "f1": 0.4602652308305913,
+        "mcc": 0.31413708543820573,
+        "flagged_share": 0.47291687423200823,
+        "top20_precision": 0.45018266356692127,
+        "top20_recall": 0.4659676864902028
+      }
+    }
+  },
+  "gain_over_size_rule_95": {
+    "pr_auc": [
+      0.054105507349843256,
+      0.07301535407440528
+    ],
+    "roc_auc": [
+      0.03553576896276935,
+      0.042799490285789776
+    ]
+  },
+  "by_year": {
+    "2017": {
+      "commits": 10187,
+      "buggy_share": 0.2724060076568175,
+      "model_roc_auc": 0.8150717122951338,
+      "size_rule_roc_auc": 0.7783984092025108
+    },
+    "2018": {
+      "commits": 9365,
+      "buggy_share": 0.21035771489588895,
+      "model_roc_auc": 0.799469459059661,
+      "size_rule_roc_auc": 0.7603069023863703
+    },
+    "2019": {
+      "commits": 10559,
+      "buggy_share": 0.10161947154086562,
+      "model_roc_auc": 0.8163575634785476,
+      "size_rule_roc_auc": 0.7935490944716882
+    }
+  },
+  "by_project": {
+    "activemq": {
+      "commits": 273,
+      "buggy_share": 0.047619047619047616,
+      "model_roc_auc": 0.8588757396449704,
+      "size_rule_roc_auc": 0.8105029585798816,
+      "model_roc_auc_project_never_seen": 0.8603550295857988
+    },
+    "camel": {
+      "commits": 6432,
+      "buggy_share": 0.053482587064676616,
+      "model_roc_auc": 0.7799146911193962,
+      "size_rule_roc_auc": 0.7509860228279804,
+      "model_roc_auc_project_never_seen": 0.7467742967484644
+    },
+    "cassandra": {
+      "commits": 554,
+      "buggy_share": 0.3212996389891697,
+      "model_roc_auc": 0.8143975615586899,
+      "size_rule_roc_auc": 0.7782168897920153,
+      "model_roc_auc_project_never_seen": 0.7937709180014343
+    },
+    "flink": {
+      "commits": 5454,
+      "buggy_share": 0.23835716905023835,
+      "model_roc_auc": 0.8184161697714899,
+      "size_rule_roc_auc": 0.804556220139995,
+      "model_roc_auc_project_never_seen": 0.8252142513240251
+    },
+    "groovy": {
+      "commits": 1351,
+      "buggy_share": 0.08068097705403404,
+      "model_roc_auc": 0.741183944215456,
+      "size_rule_roc_auc": 0.7225250779299444,
+      "model_roc_auc_project_never_seen": 0.7497525447266173
+    },
+    "hadoop": {
+      "commits": 5787,
+      "buggy_share": 0.04579229307067565,
+      "model_roc_auc": 0.6740745423110304,
+      "size_rule_roc_auc": 0.6367285574682401,
+      "model_roc_auc_project_never_seen": 0.7107337374344815
+    },
+    "hbase": {
+      "commits": 2158,
+      "buggy_share": 0.27201112140871175,
+      "model_roc_auc": 0.7615154140690996,
+      "size_rule_roc_auc": 0.7408371711721287,
+      "model_roc_auc_project_never_seen": 0.7614763760102453
+    },
+    "hive": {
+      "commits": 2090,
+      "buggy_share": 0.45311004784688996,
+      "model_roc_auc": 0.7813175280228304,
+      "size_rule_roc_auc": 0.7609303588899329,
+      "model_roc_auc_project_never_seen": 0.7777107982938246
+    },
+    "ignite": {
+      "commits": 3064,
+      "buggy_share": 0.33387728459530025,
+      "model_roc_auc": 0.8491397993144448,
+      "size_rule_roc_auc": 0.8300291243582799,
+      "model_roc_auc_project_never_seen": 0.8482381942418926
+    },
+    "kafka": {
+      "commits": 1640,
+      "buggy_share": 0.39451219512195124,
+      "model_roc_auc": 0.8099361683251072,
+      "size_rule_roc_auc": 0.7985403232208147,
+      "model_roc_auc_project_never_seen": 0.8118444256627926
+    },
+    "spark": {
+      "commits": 539,
+      "buggy_share": 0.29684601113172543,
+      "model_roc_auc": 0.7934036939313984,
+      "size_rule_roc_auc": 0.7808459762532982,
+      "model_roc_auc_project_never_seen": 0.7914412928759894
+    },
+    "zeppelin": {
+      "commits": 513,
+      "buggy_share": 0.4074074074074074,
+      "model_roc_auc": 0.7055921052631579,
+      "size_rule_roc_auc": 0.6810154872828003,
+      "model_roc_auc_project_never_seen": 0.7067646688491562
+    },
+    "zookeeper": {
+      "commits": 256,
+      "buggy_share": 0.140625,
+      "model_roc_auc": 0.7188131313131313,
+      "size_rule_roc_auc": 0.6888888888888889,
+      "model_roc_auc_project_never_seen": 0.7166666666666667
+    }
+  },
+  "with_leaky_fix_column": {
+    "pr_auc": 0.6987680756816237,
+    "roc_auc": 0.8657715618806765
+  },
+  "calibration": [
+    {
+      "mean_score": 0.027455856895015295,
+      "real_buggy_share": 0.0099601593625498
+    },
+    {
+      "mean_score": 0.07406428791641763,
+      "real_buggy_share": 0.03419654714475431
+    },
+    {
+      "mean_score": 0.10481432437566021,
+      "real_buggy_share": 0.05149501661129568
+    },
+    {
+      "mean_score": 0.1461205991537532,
+      "real_buggy_share": 0.07071713147410359
+    },
+    {
+      "mean_score": 0.2085124718579608,
+      "real_buggy_share": 0.10697674418604651
+    },
+    {
+      "mean_score": 0.2924094608264184,
+      "real_buggy_share": 0.15509797409498505
+    },
+    {
+      "mean_score": 0.3933198568887423,
+      "real_buggy_share": 0.20724011956160743
+    },
+    {
+      "mean_score": 0.5060296225261516,
+      "real_buggy_share": 0.301893058784457
+    },
+    {
+      "mean_score": 0.6217400148379173,
+      "real_buggy_share": 0.42577216871471274
+    },
+    {
+      "mean_score": 0.761567058175567,
+      "real_buggy_share": 0.5689139820657589
+    }
+  ],
+  "mean_score_vs_real": [
+    0.3135907589716892,
+    0.19321842516024043
+  ],
+  "levels": {
+    "low": {
+      "starts_at": 0.0,
+      "share_of_test_commits": 0.4719205605924745,
+      "real_buggy_share": 0.0505981703026038
+    },
+    "medium": {
+      "starts_at": 0.2242364465288399,
+      "share_of_test_commits": 0.3090232805287104,
+      "real_buggy_share": 0.20408382590005372
+    },
+    "high": {
+      "starts_at": 0.542170927791919,
+      "share_of_test_commits": 0.21905615887881505,
+      "real_buggy_share": 0.4851425106124924
+    }
+  }
+}

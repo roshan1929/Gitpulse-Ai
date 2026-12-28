@@ -1,0 +1,98 @@
+{
+  "commits": {
+    "train": 12000,
+    "tune": 4000,
+    "test": 8000
+  },
+  "models": {
+    "Readable only": {
+      "settings": {
+        "min_samples_leaf": 20,
+        "max_features": "sqrt",
+        "codebert_components": 0
+      },
+      "tuning_pr_auc": 0.669913640148161,
+      "test": {
+        "pr_auc": 0.4877660053140677,
+        "roc_auc": 0.8004158845586723,
+        "precision": 0.36867763558805605,
+        "recall": 0.7746478873239436,
+        "f1": 0.4995871180842279,
+        "mcc": 0.36490734856380547,
+        "flagged_share": 0.41025,
+        "top20_precision": 0.49375,
+        "top20_recall": 0.5057618437900128,
+        "brier": 0.1480878364414357
+      }
+    },
+    "CodeBERT only": {
+      "settings": {
+        "min_samples_leaf": 5,
+        "max_features": 0.5,
+        "codebert_components": 64
+      },
+      "tuning_pr_auc": 0.5084955688470585,
+      "test": {
+        "pr_auc": 0.3147318991722803,
+        "roc_auc": 0.6966147899853581,
+        "precision": 0.28095684803001875,
+        "recall": 0.7669654289372599,
+        "f1": 0.4112598695502918,
+        "mcc": 0.23099079521967378,
+        "flagged_share": 0.533,
+        "top20_precision": 0.3375,
+        "top20_recall": 0.34571062740076824,
+        "brier": 0.16525733053162742
+      }
+    },
+    "Readable + CodeBERT": {
+      "settings": {
+        "min_samples_leaf": 20,
+        "max_features": 0.5,
+        "codebert_components": 64
+      },
+      "tuning_pr_auc": 0.6756604576531946,
+      "test": {
+        "pr_auc": 0.4766973102307124,
+        "roc_auc": 0.8096085621583435,
+        "precision": 0.3859593392630241,
+        "recall": 0.7778489116517285,
+        "f1": 0.5159235668789809,
+        "mcc": 0.3875278449950881,
+        "flagged_share": 0.3935,
+        "top20_precision": 0.508125,
+        "top20_recall": 0.5204865556978233,
+        "brier": 0.14771117603797046
+      }
+    },
+    "Commit size rule": {
+      "test": {
+        "pr_auc": 0.4368719681841222,
+        "roc_auc": 0.7718542751325654,
+        "precision": 0.3469872365687148,
+        "recall": 0.7483994878361075,
+        "f1": 0.47414317582640436,
+        "mcc": 0.32649705740029167,
+        "flagged_share": 0.421125,
+        "top20_precision": 0.44375,
+        "top20_recall": 0.45454545454545453
+      }
+    },
+    "Gradient Boosting, readable only, trained on every commit": {
+      "test": {
+        "pr_auc": 0.5060288347194817,
+        "roc_auc": 0.8127249617050492
+      }
+    }
+  },
+  "codebert_gain_95": {
+    "pr_auc": [
+      -0.02432021586891487,
+      0.0024064970907541673
+    ],
+    "roc_auc": [
+      0.00576335904929898,
+      0.012836095333491667
+    ]
+  }
+}
